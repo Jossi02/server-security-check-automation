@@ -15,6 +15,7 @@ $remediateStatus = 'NOT_APPLICABLE'
 $detectMessage = ''
 $remediateMessage = 'Detection did not identify a remediable finding.'
 $displayAge = 'Unknown'
+$remediatedAge = $null
 $backupFile = 'N/A'
 $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ssK'
 $transcriptStarted = $false
@@ -79,7 +80,7 @@ try {
                     if ($setExitCode -eq 0 -and $verified -and $verified.Status -eq 'OK' -and $verified.Age -eq 90) {
                         $remediateStatus = 'PASS'
                         $remediateMessage = 'Local maximum password age was re-read as 90 days.'
-                        $displayAge = '90 days'
+                        $remediatedAge = $verified.Display
                     }
                     else {
                         & secedit.exe /configure /db (Join-Path $backupDir 'W-50-rollback.sdb') /cfg $backupFile /areas SECURITYPOLICY | Out-Null
@@ -100,7 +101,7 @@ try {
         scope_limit = 'Checks the local net accounts policy only; domain policy and the rest of W-09 are out of scope.'
         results = @(
             [PSCustomObject]@{ phase = 'detect'; status = $detectStatus; value = $displayAge; msg = $detectMessage },
-            [PSCustomObject]@{ phase = 'remediate'; status = $remediateStatus; value = $displayAge; msg = $remediateMessage; backup = $backupFile }
+            [PSCustomObject]@{ phase = 'remediate'; status = $remediateStatus; value = $remediatedAge; msg = $remediateMessage; backup = $backupFile }
         )
     }
     $result | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $jsonFile -Encoding UTF8

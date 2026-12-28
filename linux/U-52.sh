@@ -1,4 +1,5 @@
 #!/bin/bash
+set -o pipefail
 
 TS="$(date '+%Y-%m-%dT%H:%M:%S%z')"
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -21,8 +22,8 @@ log "[INFO] Historical control U-52; current guide mapping: U-10"
 log "[INFO] Checking for duplicate UIDs in: $FILE_PASSWD"
 
 DUPLICATE_UIDS=""
-if [ -r "$FILE_PASSWD" ]; then
-    if DUPLICATE_UIDS=$(cut -d: -f3 "$FILE_PASSWD" | awk '/^[0-9]+$/' | sort -n | uniq -d); then
+if [ -f "$FILE_PASSWD" ] && [ -r "$FILE_PASSWD" ]; then
+    if DUPLICATE_UIDS=$(cut -d: -f3 < "$FILE_PASSWD" | awk '/^[0-9]+$/' | sort -n | uniq -d); then
         if [ -z "$DUPLICATE_UIDS" ]; then
             DETECT_STATUS="PASS"
             DETECT_MSG="No duplicate UIDs found."
@@ -31,19 +32,26 @@ if [ -r "$FILE_PASSWD" ]; then
         else
             DETECT_STATUS="FAIL"
             DETECT_MSG="Duplicate UIDs detected; see the log for affected accounts."
-            REMEDIATE_STATUS="MANUAL_REQUIRED"
-            REMEDIATE_MSG="Manual remediation required; no automatic changes were made."
         fi
     fi
 fi
 
 log "------------- Detect Result -------------"
-log "[RESULT] Status: $DETECT_STATUS"
 if [ "$DETECT_STATUS" = "FAIL" ]; then
     while IFS= read -r uid; do
-        accounts=$(awk -F: -v uid="$uid" '$3 == uid { print $1 }' "$FILE_PASSWD" | paste -sd, -)
+        if ! accounts=$(awk -F: -v uid="$uid" '$3 == uid { print $1 }' < "$FILE_PASSWD" | paste -sd, -); then
+            DETECT_STATUS="ERROR"
+            DETECT_MSG="Unable to look up accounts for a duplicate UID."
+            break
+        fi
         log "[VULN] UID [$uid] is shared by: [$accounts]"
     done <<< "$DUPLICATE_UIDS"
+fi
+
+log "[RESULT] Status: $DETECT_STATUS"
+if [ "$DETECT_STATUS" = "FAIL" ]; then
+    REMEDIATE_STATUS="MANUAL_REQUIRED"
+    REMEDIATE_MSG="Manual remediation required; no automatic changes were made."
     log "[MANUAL] Review account ownership and dependencies, select a new unused UID, then update affected file ownerships."
     log "[WARNING] Back up the system and test the change in a disposable VM first."
 elif [ "$DETECT_STATUS" = "ERROR" ]; then

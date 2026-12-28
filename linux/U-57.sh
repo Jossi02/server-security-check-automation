@@ -20,7 +20,8 @@ log "============= [U-57] Linux Security Assessment ============="
 log "[INFO] Historical control U-57; current guide mapping: U-31"
 log "[INFO] Checking home directory ownership and other-write permission"
 
-if [ ! -r "$FILE_PASSWD" ]; then
+# Check the complete read before processing any accounts, including an unterminated last line.
+if [ ! -f "$FILE_PASSWD" ] || [ ! -r "$FILE_PASSWD" ] || ! passwd_data=$(cat -- "$FILE_PASSWD"); then
     DETECT_STATUS="ERROR"
     ERROR_COUNT=1
     log "[ERROR] Account database is not readable: $FILE_PASSWD"
@@ -50,16 +51,16 @@ else
             VULN_COUNT=$((VULN_COUNT + 1))
             log "[VULN] User=[$username] Home=[$homedir] OwnerUID=[$owner_uid] ExpectedUID=[$uid] Mode=[$mode]"
         fi
-    done < "$FILE_PASSWD"
+    done <<< "$passwd_data"
 
-    if [ "$VULN_COUNT" -gt 0 ]; then
-        DETECT_STATUS="FAIL"
-    elif [ "$ERROR_COUNT" -gt 0 ]; then
+    if [ "$ERROR_COUNT" -gt 0 ]; then
         DETECT_STATUS="ERROR"
+    elif [ "$VULN_COUNT" -gt 0 ]; then
+        DETECT_STATUS="FAIL"
     fi
 fi
 
-if [ "$DETECT_STATUS" = "FAIL" ]; then
+if [ "$VULN_COUNT" -gt 0 ]; then
     REMEDIATE_STATUS="MANUAL_REQUIRED"
     log "[MANUAL] Review each account, then use chown/chmod only after confirming the intended owner and access requirements."
     log "[WARNING] No automatic chmod or chown was performed. Validate changes in a disposable VM and re-run this script."
